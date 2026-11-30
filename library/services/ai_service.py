@@ -1,5 +1,6 @@
 import requests
 import logging
+from flask import current_app
 from library.services.book_service import BookService
 from library.services.loan_service import LoanService
 from library.services.stats_service import StatsService
@@ -10,17 +11,25 @@ logger = logging.getLogger(__name__)
 class AIService:
     """Ollama AI servisi - DeepSeek-R1:8b modeli ile entegrasyon"""
 
-    OLLAMA_BASE_URL = "http://localhost:11434"
-    MODEL_NAME = "deepseek-r1:8b"
+    DEFAULT_BASE_URL = "http://localhost:11434"
+    DEFAULT_MODEL = "deepseek-r1:8b"
+
+    @staticmethod
+    def _base_url():
+        return current_app.config.get('OLLAMA_BASE_URL', AIService.DEFAULT_BASE_URL)
+
+    @staticmethod
+    def _model():
+        return current_app.config.get('OLLAMA_MODEL', AIService.DEFAULT_MODEL)
 
     @staticmethod
     def _call_ollama(prompt, system_prompt=None, max_tokens=1000):
         """Ollama API'sine istek gönderir"""
         try:
-            url = f"{AIService.OLLAMA_BASE_URL}/api/generate"
+            url = f"{AIService._base_url()}/api/generate"
 
             payload = {
-                "model": AIService.MODEL_NAME,
+                "model": AIService._model(),
                 "prompt": prompt,
                 "stream": False,
                 "options": {
@@ -316,12 +325,12 @@ Bu yazar hakkında detaylı bilgi ver. Yazarın hayatı, edebi tarzı, önemli e
     def check_ollama_connection():
         """Ollama servisinin çalışıp çalışmadığını kontrol eder"""
         try:
-            url = f"{AIService.OLLAMA_BASE_URL}/api/tags"
+            url = f"{AIService._base_url()}/api/tags"
             response = requests.get(url, timeout=5)
             response.raise_for_status()
             models = response.json().get("models", [])
             model_names = [m.get("name", "") for m in models]
-            return AIService.MODEL_NAME in model_names
+            return AIService._model() in model_names
         except Exception as e:
             logger.error(f"Ollama bağlantı kontrolü hatası: {str(e)}")
             return False

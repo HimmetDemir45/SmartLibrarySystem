@@ -50,7 +50,7 @@ def library_page():
 
 
 # --- KİTAP SİLME (Admin Yetkisiyle) ---
-@book_bp.route('/delete_book_web/<int:id>')
+@book_bp.route('/delete_book_web/<int:id>', methods=['POST'])
 @login_required
 def delete_book_web(id):
     if not current_user.is_admin:
