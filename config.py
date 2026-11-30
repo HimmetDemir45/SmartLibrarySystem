@@ -26,6 +26,8 @@ class Config:
     DAILY_FINE = float(os.getenv('DAILY_FINE', 50))  # Bulamazsa varsayılan 50 TL
     MAX_BOOKS_PER_USER = int(os.getenv('MAX_BOOKS_PER_USER', 5))  # Kullanıcı başına max kitap
     LOAN_PERIOD_DAYS = int(os.getenv('LOAN_PERIOD_DAYS', 15))  # Ödünç süresi (gün)
+    # Demo modu: süre ve ceza birimi gün yerine dakika olur (ceza sistemini sunumda hızlıca göstermek için)
+    DEMO_MODE = os.getenv('DEMO_MODE', '0').lower() in ('1', 'true', 'yes')
     
     # Ollama AI Ayarları
     OLLAMA_BASE_URL = os.getenv('OLLAMA_BASE_URL', 'http://localhost:11434')

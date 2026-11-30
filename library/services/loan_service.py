@@ -16,6 +16,26 @@ class LoanService:
     book_repo = BookRepository()
 
     @staticmethod
+    def _time_unit():
+        """Ödünç süresi ve gecikme cezasının birimi.
+
+        Normalde 1 gün. DEMO_MODE açıkken 1 dakika: ceza sistemini sunumda
+        beklemeden göstermek için (ör. 15 dakikalık ödünç, dakika başı ceza).
+        """
+        if current_app.config.get('DEMO_MODE'):
+            return timedelta(minutes=1)
+        return timedelta(days=1)
+
+    @staticmethod
+    def _overdue_units(now, due_date):
+        """Teslim tarihinden bu yana geçen tam birim (gün ya da demo modunda dakika) sayısı."""
+        if due_date.tzinfo is None:
+            due_date = due_date.replace(tzinfo=timezone.utc)
+        if now <= due_date:
+            return 0
+        return (now - due_date) // LoanService._time_unit()
+
+    @staticmethod
     def borrow_book(user_id, book_id):
         try:
             # 1. KULLANICI ONAY KONTROLÜ
@@ -54,7 +74,7 @@ class LoanService:
             borrow_date = datetime.now(timezone.utc)
             # Ödünç süresini config'den al
             loan_period = current_app.config.get('LOAN_PERIOD_DAYS', 15)
-            due_date = borrow_date + timedelta(minutes=1)  # <-- days=loan_period
+            due_date = borrow_date + loan_period * LoanService._time_unit()
 
             new_borrow = Borrow(
                 user_id=user_id,
@@ -164,7 +184,7 @@ class LoanService:
 
                     if now > due_date:
                         # Teslim tarihini 'şimdi' yaparak gecikmeyi sıfırlıyoruz
-                        borrow.due_date = now + timedelta(minutes=1)
+                        borrow.due_date = now + LoanService._time_unit()
                         logger.info(f"Kullanıcı affedildi, kitap süresi uzatıldı: borrow_id={borrow.id}")
 
             db.session.commit()
@@ -203,18 +223,13 @@ class LoanService:
                 if due_date.tzinfo is None:
                     due_date = due_date.replace(tzinfo=timezone.utc)
                 logger.info(f"Due Date: {due_date}, Bugün: {now}")
-                # if now > due_date:
-                #     days_overdue = (now - due_date).days
-                #     daily_fee = current_app.config.get('DAILY_FINE', 50.0)
-                #     fine_amount = days_overdue * daily_fee
-                if now > due_date:
-                    minutes_overdue = int((now - due_date).total_seconds() / 60)
-                    daily_fee = current_app. config.get('DAILY_FINE', 50.0)
-                    fine_amount = minutes_overdue * daily_fee
+                overdue = LoanService._overdue_units(now, due_date)
+                if overdue > 0:
+                    daily_fee = current_app.config.get('DAILY_FINE', 50.0)
+                    fine_amount = overdue * daily_fee
                     active_borrow.fine_amount = fine_amount
-                    #logger.info(f"Gecikme cezası hesaplandı: {fine_amount} TL ({days_overdue} gün) - User: {user_id}, Book: {book_id}")
                     logger.info(
-                        f"Gecikme cezası hesaplandı: {fine_amount} TL ({minutes_overdue} gün) - User: {user_id}, Book: {book_id}")
+                        f"Gecikme cezası hesaplandı: {fine_amount} TL ({overdue} birim gecikme) - User: {user_id}, Book: {book_id}")
 
             # Tek transaction içinde kaydet
             logger.info(f"Veritabanı commit öncesi | active_borrow: {active_borrow}, fine_amount: {fine_amount}")
@@ -265,18 +280,11 @@ class LoanService:
                 if due_date.tzinfo is None:
                     due_date = due_date.replace(tzinfo=timezone.utc)
 
-                if now > due_date:
-                    # days_overdue = (now - due_date).days
-                    # current_fine = days_overdue * daily_fee
-
-                    # Hızlıca ceza sistemini görmek için
-                    seconds_overdue = (now - due_date).total_seconds()
-                    minutes_overdue = int(seconds_overdue / 60)
-                    current_fine = minutes_overdue * daily_fee  # Her dakika 50 TL
-                    # Mevcut cezadan büyükse güncelle
-                    if current_fine > fine:
-                        fine = current_fine
-
+                overdue = LoanService._overdue_units(now, due_date)
+                current_fine = overdue * daily_fee
+                # Mevcut cezadan büyükse güncelle
+                if current_fine > fine:
+                    fine = current_fine
 
             total += fine
 
@@ -303,16 +311,8 @@ class LoanService:
                     # Eğer timezone bilgisi yoksa UTC olarak kabul et
                     due_date = due_date.replace(tzinfo=timezone.utc)
 
-                # if now > due_date:
-                #     delta = now - due_date
-                #     days_overdue = delta.days
-                #
-                #     # Dinamik hesaplama
-                #     current_fine = days_overdue * daily_fee
-                if now > due_date:
-                    delta = now - due_date
-                    minutes_overdue = int(delta.total_seconds() / 60)
-                    current_fine = minutes_overdue * daily_fee
+                days_overdue = LoanService._overdue_units(now, due_date)
+                current_fine = days_overdue * daily_fee
 
             results.append({
                 'borrow': borrow,
